@@ -40,3 +40,9 @@ textarea{min-height:90px;resize:vertical}
 .row img{width:64px;height:40px;object-fit:cover;border-radius:8px;background:var(--soft)}.row div{flex:1;min-width:0}.row small{color:var(--mute)}
 .msg{margin-top:10px;color:var(--mute)}.err{color:#d33}
 .preview{margin-top:10px;max-width:240px;border-radius:12px;display:block}
+.tabs{display:flex;gap:6px;margin-bottom:22px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:transparent;color:var(--mute);padding:10px 16px;font-weight:600;border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--fg);border-bottom-color:var(--acc)}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.bar h2{margin:0}
+.photos{display:flex;gap:20px;flex-wrap:wrap}.photos small{display:block;color:var(--mute);margin-bottom:6px}
+.avatar{width:160px;height:160px;object-fit:cover;object-position:50% 18%;border-radius:20px;border:1px solid var(--line)}

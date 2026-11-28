@@ -1,14 +1,15 @@
 import React,{useEffect,useState} from 'react';
 import ThemeToggle from './ThemeToggle.jsx';
 const API=import.meta.env.VITE_API_URL||'https://eslam-osama-api.pages.dev';
+const SITE=import.meta.env.VITE_SITE_URL||'https://eslam-osama.pages.dev';
 const tok=()=>localStorage.getItem('adm_token')||'';
 async function api(method,url,body){
  const r=await fetch(API+url,{method,headers:{'content-type':'application/json',authorization:'Bearer '+tok()},body:body?JSON.stringify(body):undefined});
  const j=await r.json().catch(()=>({}));
  if(r.status===401){const e=new Error('auth');e.auth=true;throw e}
  if(!r.ok)throw new Error(j.error||'Error');return j}
-function resize(file){return new Promise((res,rej)=>{const im=new Image(),u=URL.createObjectURL(file);
- im.onload=()=>{const W=800,H=500,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),s=Math.max(W/im.width,H/im.height),w=im.width*s,h=im.height*s;
+function resize(file,W=800,H=500){return new Promise((res,rej)=>{const im=new Image(),u=URL.createObjectURL(file);
+ im.onload=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),s=Math.max(W/im.width,H/im.height),w=im.width*s,h=im.height*s;
   x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(im,(W-w)/2,(H-h)/2,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.8))};
  im.onerror=()=>rej(new Error('Not an image'));im.src=u})}
 function Login({onOk}){
@@ -36,19 +37,51 @@ function Form({initial,onSaved,onCancel}){
   {f.thumbnail&&<img className="preview" src={f.thumbnail} alt="Thumbnail preview"/>}
   <div style={{marginTop:16,display:'flex',gap:8}}><button className="btn solid" disabled={busy} onClick={save}>{initial?'Save changes':'Add project'}</button>{initial&&<button className="btn" onClick={onCancel}>Cancel</button>}</div>
   {msg&&<div className="msg err">{msg}</div>}</>}
-function Dash({onOut}){
- const [list,setList]=useState([]),[edit,setEdit]=useState(null),[sure,setSure]=useState(null);
+function Projects({onOut}){
+ const [list,setList]=useState([]),[mode,setMode]=useState(null),[sure,setSure]=useState(null);
  const load=()=>api('GET','/api/projects').then(setList).catch(e=>e.auth&&onOut());
  useEffect(()=>{load()},[]);
  const wrap=fn=>async()=>{try{await fn();await load()}catch(e){e.auth&&onOut()}};
  const move=(i,d)=>wrap(async()=>{const ids=list.map(p=>p.id);[ids[i],ids[i+d]]=[ids[i+d],ids[i]];await api('POST','/api/projects?reorder=1',{ids})});
- return <><Form key={edit?edit.id:'new'} initial={edit} onCancel={()=>setEdit(null)} onSaved={a=>{setEdit(null);a?onOut():load()}}/>
-  <h2 style={{marginTop:36}}>Your projects</h2>{list.length===0&&<div className="msg">No projects yet.</div>}
+ const done=a=>{setMode(null);a?onOut():load()};
+ if(mode)return <Form key={mode==='new'?'new':mode.id} initial={mode==='new'?null:mode} onCancel={()=>setMode(null)} onSaved={done}/>;
+ return <><div className="bar"><h2>Your projects</h2><button className="btn solid" onClick={()=>setMode('new')}>+ Add project</button></div>
+  {list.length===0&&<div className="msg">No projects yet.</div>}
   {list.map((p,i)=><div className="row" key={p.id}>{p.thumbnail?<img src={p.thumbnail} alt=""/>:<img alt=""/>}
    <div><b>{p.title}</b><br/><small>{(p.tags||[]).join(', ')}</small></div>
    <button className="toggle" disabled={i===0} onClick={move(i,-1)}>↑</button><button className="toggle" disabled={i===list.length-1} onClick={move(i,1)}>↓</button>
-   <button className="toggle" onClick={()=>{setEdit(p);scrollTo(0,0)}}>Edit</button>
+   <button className="toggle" onClick={()=>setMode(p)}>Edit</button>
    <button className="toggle" onClick={sure===p.id?wrap(async()=>{await api('DELETE','/api/projects?id='+encodeURIComponent(p.id));setSure(null)}):()=>setSure(p.id)}>{sure===p.id?'Sure?':'Delete'}</button></div>)}</>}
+function Photo({onOut}){
+ const [cur,setCur]=useState(null),[nw,setNw]=useState(null),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
+ const load=()=>fetch(API+'/api/profile').then(r=>r.json()).then(p=>setCur(p.photo||'default')).catch(()=>setCur('default'));
+ useEffect(()=>{load()},[]);
+ const pick=async e=>{const f=e.target.files[0];if(!f)return;setMsg('');try{setNw(await resize(f,600,600))}catch(x){setMsg(x.message)}};
+ const save=async()=>{setBusy(true);setMsg('');try{await api('PUT','/api/profile',{photo:nw});setNw(null);setMsg('Saved. The public site now shows the new photo.');load()}catch(e){e.auth?onOut():setMsg(e.message)}setBusy(false)};
+ return <><h2>Profile photo</h2><p className="msg">This photo is shown on your public site.</p>
+  <div className="photos"><div><small>Current</small><img className="avatar" src={cur&&cur!=='default'?cur:SITE+'/me.jpg'} alt="Current photo"/></div>
+   {nw&&<div><small>New</small><img className="avatar" src={nw} alt="New photo"/></div>}</div>
+  <label>Choose a new photo</label><input type="file" accept="image/*" onChange={pick}/>
+  <div style={{marginTop:16}}><button className="btn solid" disabled={!nw||busy} onClick={save}>Save photo</button></div>
+  {msg&&<div className={'msg'+(/Saved/.test(msg)?'':' err')}>{msg}</div>}</>}
+function Skills({onOut}){
+ const [list,setList]=useState([]),[name,setName]=useState(''),[ed,setEd]=useState(null),[sure,setSure]=useState(null),[msg,setMsg]=useState('');
+ const load=()=>api('GET','/api/skills').then(setList).catch(e=>e.auth&&onOut());
+ useEffect(()=>{load()},[]);
+ const run=fn=>async()=>{setMsg('');try{await fn();await load()}catch(e){e.auth?onOut():setMsg(e.message)}};
+ const add=run(async()=>{if(!name.trim())throw new Error('Type a skill name.');await api('POST','/api/skills',{name});setName('')});
+ const saveEd=run(async()=>{await api('PUT','/api/skills?id='+encodeURIComponent(ed.id),{name:ed.name});setEd(null)});
+ return <><h2>Skills</h2><label>Add a skill</label>
+  <div style={{display:'flex',gap:8}}><input value={name} placeholder="e.g. Next.js" onChange={e=>setName(e.target.value)} onKeyDown={e=>e.key==='Enter'&&add()}/><button className="btn solid" onClick={add}>Add</button></div>
+  {msg&&<div className="msg err">{msg}</div>}
+  {list.map(s=><div className="row" key={s.id}>{ed&&ed.id===s.id?<><input value={ed.name} autoFocus onChange={e=>setEd({...ed,name:e.target.value})} onKeyDown={e=>e.key==='Enter'&&saveEd()}/><button className="toggle" onClick={saveEd}>Save</button><button className="toggle" onClick={()=>setEd(null)}>Cancel</button></>
+   :<><div><b>{s.name}</b></div><button className="toggle" onClick={()=>setEd({id:s.id,name:s.name})}>Edit</button>
+   <button className="toggle" onClick={sure===s.id?run(async()=>{await api('DELETE','/api/skills?id='+encodeURIComponent(s.id));setSure(null)}):()=>setSure(s.id)}>{sure===s.id?'Sure?':'Delete'}</button></>}</div>)}</>}
+function Dash({onOut}){
+ const [tab,setTab]=useState('projects');
+ const T=[['projects','Projects'],['photo','Photo'],['skills','Skills']];
+ return <><div className="tabs" role="tablist">{T.map(([k,l])=><button key={k} role="tab" aria-selected={tab===k} className={tab===k?'on':''} onClick={()=>setTab(k)}>{l}</button>)}</div>
+  {tab==='projects'?<Projects onOut={onOut}/>:tab==='photo'?<Photo onOut={onOut}/>:<Skills onOut={onOut}/>}</>}
 export default function Admin(){
  const [state,setState]=useState('loading');
  useEffect(()=>{fetch(API+'/api/projects?auth=1',{headers:{authorization:'Bearer '+tok()}}).then(r=>setState(r.ok?'in':'out')).catch(()=>setState('out'))},[]);
