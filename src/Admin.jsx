@@ -19,19 +19,20 @@ function Login({onOk}){
  return <><h2>Log in</h2><label>Password</label>
   <input type="password" autoComplete="current-password" value={pw} autoFocus onChange={e=>setPw(e.target.value)} onKeyDown={e=>e.key==='Enter'&&go()}/>
   <button className="btn solid" style={{marginTop:14}} onClick={go}>Log in</button>{msg&&<div className="msg err">{msg}</div>}</>}
-const empty={title:'',description:'',tags:'',liveUrl:'',linkedinUrl:'',thumbnail:null};
+const empty={title:'',description:'',tags:'',liveUrl:'',linkedinUrl:'',githubUrl:'',thumbnail:null};
 function Form({initial,onSaved,onCancel}){
  const [f,setF]=useState(initial?{...initial,tags:(initial.tags||[]).join(', ')}:empty),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
  const set=k=>e=>setF({...f,[k]:e.target.value});
  const pick=async e=>{const file=e.target.files[0];if(!file)return;try{setF({...f,thumbnail:await resize(file)})}catch(x){setMsg(x.message)}};
- const save=async()=>{setMsg('');if(!f.title.trim()){setMsg('Title is required.');return}setBusy(true);
-  const body={title:f.title.trim(),description:f.description.trim(),tags:f.tags.split(',').map(s=>s.trim()).filter(Boolean),liveUrl:f.liveUrl.trim(),linkedinUrl:f.linkedinUrl.trim(),thumbnail:f.thumbnail};
+ const save=async()=>{setMsg('');if(!f.title.trim()){setMsg('Title is required.');return}if(!f.description.trim()){setMsg('Description is required.');return}setBusy(true);
+  const body={title:f.title.trim(),description:f.description.trim(),tags:f.tags.split(',').map(s=>s.trim()).filter(Boolean),liveUrl:f.liveUrl.trim(),linkedinUrl:f.linkedinUrl.trim(),githubUrl:f.githubUrl.trim(),thumbnail:f.thumbnail};
   try{initial?await api('PUT','/api/projects?id='+encodeURIComponent(initial.id),body):await api('POST','/api/projects',body);onSaved()}catch(e){if(e.auth)onSaved(true);else setMsg(e.message)}setBusy(false)};
  return <><h2>{initial?'Edit project':'Add a project'}</h2>
   <label>Title *</label><input value={f.title} onChange={set('title')} placeholder="My project"/>
-  <label>Description</label><textarea value={f.description} onChange={set('description')} placeholder="One or two sentences"/>
+  <label>Description *</label><textarea value={f.description} onChange={set('description')} placeholder="One or two sentences"/>
   <label>Tags (comma separated)</label><input value={f.tags} onChange={set('tags')} placeholder="React, Vite"/>
   <label>Live link</label><input value={f.liveUrl} onChange={set('liveUrl')} placeholder="https://"/>
+  <label>GitHub link (optional)</label><input value={f.githubUrl} onChange={set('githubUrl')} placeholder="https://github.com/..."/>
   <label>LinkedIn post link</label><input value={f.linkedinUrl} onChange={set('linkedinUrl')} placeholder="https://www.linkedin.com/..."/>
   <label>Thumbnail image</label><input type="file" accept="image/*" onChange={pick}/>
   {f.thumbnail&&<img className="preview" src={f.thumbnail} alt="Thumbnail preview"/>}
@@ -77,11 +78,23 @@ function Skills({onOut}){
   {list.map(s=><div className="row" key={s.id}>{ed&&ed.id===s.id?<><input value={ed.name} autoFocus onChange={e=>setEd({...ed,name:e.target.value})} onKeyDown={e=>e.key==='Enter'&&saveEd()}/><button className="toggle" onClick={saveEd}>Save</button><button className="toggle" onClick={()=>setEd(null)}>Cancel</button></>
    :<><div><b>{s.name}</b></div><button className="toggle" onClick={()=>setEd({id:s.id,name:s.name})}>Edit</button>
    <button className="toggle" onClick={sure===s.id?run(async()=>{await api('DELETE','/api/skills?id='+encodeURIComponent(s.id));setSure(null)}):()=>setSure(s.id)}>{sure===s.id?'Sure?':'Delete'}</button></>}</div>)}</>}
+function Contact({onOut}){
+ const [f,setF]=useState({whatsapp:'',email:'',linkedin:''}),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false);
+ useEffect(()=>{fetch(API+'/api/contact').then(r=>r.json()).then(c=>{setF({whatsapp:c.whatsapp||'',email:c.email||'',linkedin:c.linkedin||'',github:c.github||''});setLoaded(true)}).catch(()=>setLoaded(true))},[]);
+ const set=k=>e=>setF({...f,[k]:e.target.value});
+ const save=async()=>{setMsg('');setBusy(true);try{await api('PUT','/api/contact',{whatsapp:f.whatsapp.trim(),email:f.email.trim(),linkedin:f.linkedin.trim(),github:f.github.trim()});setMsg('Saved. Icons you filled now show on the public site.')}catch(e){e.auth?onOut():setMsg(e.message)}setBusy(false)};
+ return <><h2>Contact links</h2><p className="msg">These show as clickable icons in the Contact section of your public site. Leave a field empty to hide its icon.</p>
+  <label>WhatsApp link</label><input value={f.whatsapp} onChange={set('whatsapp')} placeholder="https://wa.me/2010XXXXXXXX"/>
+  <label>Gmail address</label><input value={f.email} onChange={set('email')} placeholder="you@gmail.com"/>
+  <label>LinkedIn link</label><input value={f.linkedin} onChange={set('linkedin')} placeholder="https://www.linkedin.com/in/..."/>
+  <label>GitHub link</label><input value={f.github} onChange={set('github')} placeholder="https://github.com/..."/>
+  <div style={{marginTop:16}}><button className="btn solid" disabled={busy||!loaded} onClick={save}>Save</button></div>
+  {msg&&<div className={'msg'+(/Saved/.test(msg)?'':' err')}>{msg}</div>}</>}
 function Dash({onOut}){
  const [tab,setTab]=useState('projects');
- const T=[['projects','Projects'],['photo','Photo'],['skills','Skills']];
+ const T=[['projects','Projects'],['photo','Photo'],['skills','Skills'],['contact','Contact']];
  return <><div className="tabs" role="tablist">{T.map(([k,l])=><button key={k} role="tab" aria-selected={tab===k} className={tab===k?'on':''} onClick={()=>setTab(k)}>{l}</button>)}</div>
-  {tab==='projects'?<Projects onOut={onOut}/>:tab==='photo'?<Photo onOut={onOut}/>:<Skills onOut={onOut}/>}</>}
+  {tab==='projects'?<Projects onOut={onOut}/>:tab==='photo'?<Photo onOut={onOut}/>:tab==='skills'?<Skills onOut={onOut}/>:<Contact onOut={onOut}/>}</>}
 export default function Admin(){
  const [state,setState]=useState('loading');
  useEffect(()=>{fetch(API+'/api/projects?auth=1',{headers:{authorization:'Bearer '+tok()}}).then(r=>setState(r.ok?'in':'out')).catch(()=>setState('out'))},[]);
