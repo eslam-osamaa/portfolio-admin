@@ -1,0 +1,57 @@
+import React,{useEffect,useState} from 'react';
+import ThemeToggle from './ThemeToggle.jsx';
+const API=import.meta.env.VITE_API_URL||'https://eslam-osama-api.pages.dev';
+const tok=()=>localStorage.getItem('adm_token')||'';
+async function api(method,url,body){
+ const r=await fetch(API+url,{method,headers:{'content-type':'application/json',authorization:'Bearer '+tok()},body:body?JSON.stringify(body):undefined});
+ const j=await r.json().catch(()=>({}));
+ if(r.status===401){const e=new Error('auth');e.auth=true;throw e}
+ if(!r.ok)throw new Error(j.error||'Error');return j}
+function resize(file){return new Promise((res,rej)=>{const im=new Image(),u=URL.createObjectURL(file);
+ im.onload=()=>{const W=800,H=500,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),s=Math.max(W/im.width,H/im.height),w=im.width*s,h=im.height*s;
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(im,(W-w)/2,(H-h)/2,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.8))};
+ im.onerror=()=>rej(new Error('Not an image'));im.src=u})}
+function Login({onOk}){
+ const [pw,setPw]=useState(''),[msg,setMsg]=useState('');
+ const go=async()=>{setMsg('');try{const r=await fetch(API+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:pw})});
+  if(!r.ok){setMsg(r.status===429?'Too many tries. Wait a few minutes.':'Wrong password.');return}localStorage.setItem('adm_token',(await r.json()).token);onOk()}catch{setMsg('Network error.')}};
+ return <><h2>Log in</h2><label>Password</label>
+  <input type="password" autoComplete="current-password" value={pw} autoFocus onChange={e=>setPw(e.target.value)} onKeyDown={e=>e.key==='Enter'&&go()}/>
+  <button className="btn solid" style={{marginTop:14}} onClick={go}>Log in</button>{msg&&<div className="msg err">{msg}</div>}</>}
+const empty={title:'',description:'',tags:'',liveUrl:'',linkedinUrl:'',thumbnail:null};
+function Form({initial,onSaved,onCancel}){
+ const [f,setF]=useState(initial?{...initial,tags:(initial.tags||[]).join(', ')}:empty),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
+ const set=k=>e=>setF({...f,[k]:e.target.value});
+ const pick=async e=>{const file=e.target.files[0];if(!file)return;try{setF({...f,thumbnail:await resize(file)})}catch(x){setMsg(x.message)}};
+ const save=async()=>{setMsg('');if(!f.title.trim()){setMsg('Title is required.');return}setBusy(true);
+  const body={title:f.title.trim(),description:f.description.trim(),tags:f.tags.split(',').map(s=>s.trim()).filter(Boolean),liveUrl:f.liveUrl.trim(),linkedinUrl:f.linkedinUrl.trim(),thumbnail:f.thumbnail};
+  try{initial?await api('PUT','/api/projects?id='+encodeURIComponent(initial.id),body):await api('POST','/api/projects',body);onSaved()}catch(e){if(e.auth)onSaved(true);else setMsg(e.message)}setBusy(false)};
+ return <><h2>{initial?'Edit project':'Add a project'}</h2>
+  <label>Title *</label><input value={f.title} onChange={set('title')} placeholder="My project"/>
+  <label>Description</label><textarea value={f.description} onChange={set('description')} placeholder="One or two sentences"/>
+  <label>Tags (comma separated)</label><input value={f.tags} onChange={set('tags')} placeholder="React, Vite"/>
+  <label>Live link</label><input value={f.liveUrl} onChange={set('liveUrl')} placeholder="https://"/>
+  <label>LinkedIn post link</label><input value={f.linkedinUrl} onChange={set('linkedinUrl')} placeholder="https://www.linkedin.com/..."/>
+  <label>Thumbnail image</label><input type="file" accept="image/*" onChange={pick}/>
+  {f.thumbnail&&<img className="preview" src={f.thumbnail} alt="Thumbnail preview"/>}
+  <div style={{marginTop:16,display:'flex',gap:8}}><button className="btn solid" disabled={busy} onClick={save}>{initial?'Save changes':'Add project'}</button>{initial&&<button className="btn" onClick={onCancel}>Cancel</button>}</div>
+  {msg&&<div className="msg err">{msg}</div>}</>}
+function Dash({onOut}){
+ const [list,setList]=useState([]),[edit,setEdit]=useState(null),[sure,setSure]=useState(null);
+ const load=()=>api('GET','/api/projects').then(setList).catch(e=>e.auth&&onOut());
+ useEffect(()=>{load()},[]);
+ const wrap=fn=>async()=>{try{await fn();await load()}catch(e){e.auth&&onOut()}};
+ const move=(i,d)=>wrap(async()=>{const ids=list.map(p=>p.id);[ids[i],ids[i+d]]=[ids[i+d],ids[i]];await api('POST','/api/projects?reorder=1',{ids})});
+ return <><Form key={edit?edit.id:'new'} initial={edit} onCancel={()=>setEdit(null)} onSaved={a=>{setEdit(null);a?onOut():load()}}/>
+  <h2 style={{marginTop:36}}>Your projects</h2>{list.length===0&&<div className="msg">No projects yet.</div>}
+  {list.map((p,i)=><div className="row" key={p.id}>{p.thumbnail?<img src={p.thumbnail} alt=""/>:<img alt=""/>}
+   <div><b>{p.title}</b><br/><small>{(p.tags||[]).join(', ')}</small></div>
+   <button className="toggle" disabled={i===0} onClick={move(i,-1)}>↑</button><button className="toggle" disabled={i===list.length-1} onClick={move(i,1)}>↓</button>
+   <button className="toggle" onClick={()=>{setEdit(p);scrollTo(0,0)}}>Edit</button>
+   <button className="toggle" onClick={sure===p.id?wrap(async()=>{await api('DELETE','/api/projects?id='+encodeURIComponent(p.id));setSure(null)}):()=>setSure(p.id)}>{sure===p.id?'Sure?':'Delete'}</button></div>)}</>}
+export default function Admin(){
+ const [state,setState]=useState('loading');
+ useEffect(()=>{fetch(API+'/api/projects?auth=1',{headers:{authorization:'Bearer '+tok()}}).then(r=>setState(r.ok?'in':'out')).catch(()=>setState('out'))},[]);
+ const out=async()=>{localStorage.removeItem('adm_token');setState('out')};
+ return <><header><div className="in"><b>Dashboard</b><nav><a href="https://eslam-osama.pages.dev" target="_blank" rel="noopener">View site</a><ThemeToggle/>{state==='in'&&<button className="toggle" onClick={out}>Log out</button>}</nav></div></header>
+  <div className="wrap">{state==='in'?<Dash onOut={()=>setState('out')}/>:state==='out'?<Login onOk={()=>setState('in')}/>:null}</div></>}
