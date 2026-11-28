@@ -90,11 +90,40 @@ function Contact({onOut}){
   <label>GitHub link</label><input value={f.github} onChange={set('github')} placeholder="https://github.com/..."/>
   <div style={{marginTop:16}}><button className="btn solid" disabled={busy||!loaded} onClick={save}>Save</button></div>
   {msg&&<div className={'msg'+(/Saved/.test(msg)?'':' err')}>{msg}</div>}</>}
+const SECTIONS={
+ courses:{title:'Courses',one:'course',path:'/api/courses',head:'title',sub:['provider','date'],empty:'No courses yet. Add your first one.',fields:[['title','Course name *','Course name',1],['provider','Provider','e.g. Udemy, ITI',0],['date','Date','e.g. 2024',0],['description','Description','One or two sentences',2],['url','Certificate link (optional)','https://',0]]},
+ experience:{title:'Experience',one:'experience',path:'/api/experience',head:'role',sub:['company','period'],empty:'No experience yet. Add your first one.',fields:[['role','Job title *','Front-end Developer',1],['company','Company *','Company name',1],['period','Period','e.g. Jun 2024 - Jan 2025',0],['description','Description','What you did there',2]]}};
+function Entry({cfg,initial,onSaved,onCancel}){
+ const [f,setF]=useState(initial||{}),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
+ const set=k=>e=>setF({...f,[k]:e.target.value});
+ const save=async()=>{setMsg('');for(const [k,l,,r] of cfg.fields)if(r===1&&!(f[k]||'').trim()){setMsg(l.replace(' *','')+' is required.');return}
+  setBusy(true);const body={};cfg.fields.forEach(([k])=>body[k]=(f[k]||'').trim());
+  try{initial?await api('PUT',cfg.path+'?id='+encodeURIComponent(initial.id),body):await api('POST',cfg.path,body);onSaved()}catch(e){if(e.auth)onSaved(true);else setMsg(e.message)}setBusy(false)};
+ return <><h2>{initial?'Edit ':'Add '}{cfg.one}</h2>
+  {cfg.fields.map(([k,l,ph,t])=><React.Fragment key={k}><label>{l}</label>{t===2?<textarea value={f[k]||''} onChange={set(k)} placeholder={ph}/>:<input value={f[k]||''} onChange={set(k)} placeholder={ph}/>}</React.Fragment>)}
+  <div style={{marginTop:16,display:'flex',gap:8}}><button className="btn solid" disabled={busy} onClick={save}>{initial?'Save changes':'Add '+cfg.one}</button><button className="btn" onClick={onCancel}>Cancel</button></div>
+  {msg&&<div className="msg err">{msg}</div>}</>}
+function Section({kind,onOut}){
+ const cfg=SECTIONS[kind],[list,setList]=useState([]),[mode,setMode]=useState(null),[sure,setSure]=useState(null),[msg,setMsg]=useState('');
+ const load=()=>api('GET',cfg.path).then(setList).catch(e=>e.auth&&onOut());
+ useEffect(()=>{load()},[]);
+ const wrap=fn=>async()=>{setMsg('');try{await fn();await load()}catch(e){e.auth?onOut():setMsg(e.message)}};
+ const move=(i,d)=>wrap(async()=>{const ids=list.map(p=>p.id);[ids[i],ids[i+d]]=[ids[i+d],ids[i]];await api('POST',cfg.path+'?reorder=1',{ids})});
+ const done=a=>{setMode(null);a?onOut():load()};
+ if(mode)return <Entry key={mode==='new'?'new':mode.id} cfg={cfg} initial={mode==='new'?null:mode} onCancel={()=>setMode(null)} onSaved={done}/>;
+ return <><div className="bar"><h2>Your {cfg.title.toLowerCase()}</h2><button className="btn solid" onClick={()=>setMode('new')}>+ Add {cfg.one}</button></div>
+  <p className="msg">This section only shows on your public site when it has at least one entry.</p>
+  {msg&&<div className="msg err">{msg}</div>}
+  {list.length===0&&<div className="msg">{cfg.empty}</div>}
+  {list.map((p,i)=><div className="row" key={p.id}><div><b>{p[cfg.head]}</b><br/><small>{cfg.sub.map(k=>p[k]).filter(Boolean).join(' · ')}</small></div>
+   <button className="toggle" aria-label="Move up" disabled={i===0} onClick={move(i,-1)}>↑</button><button className="toggle" aria-label="Move down" disabled={i===list.length-1} onClick={move(i,1)}>↓</button>
+   <button className="toggle" onClick={()=>setMode(p)}>Edit</button>
+   <button className="toggle" onClick={sure===p.id?wrap(async()=>{await api('DELETE',cfg.path+'?id='+encodeURIComponent(p.id));setSure(null)}):()=>setSure(p.id)}>{sure===p.id?'Sure?':'Delete'}</button></div>)}</>}
 function Dash({onOut}){
  const [tab,setTab]=useState('projects');
- const T=[['projects','Projects'],['photo','Photo'],['skills','Skills'],['contact','Contact']];
+ const T=[['projects','Projects'],['photo','Photo'],['skills','Skills'],['courses','Courses'],['experience','Experience'],['contact','Contact']];
  return <><div className="tabs" role="tablist">{T.map(([k,l])=><button key={k} role="tab" aria-selected={tab===k} className={tab===k?'on':''} onClick={()=>setTab(k)}>{l}</button>)}</div>
-  {tab==='projects'?<Projects onOut={onOut}/>:tab==='photo'?<Photo onOut={onOut}/>:tab==='skills'?<Skills onOut={onOut}/>:<Contact onOut={onOut}/>}</>}
+  {tab==='projects'?<Projects onOut={onOut}/>:tab==='photo'?<Photo onOut={onOut}/>:tab==='skills'?<Skills onOut={onOut}/>:tab==='courses'||tab==='experience'?<Section key={tab} kind={tab} onOut={onOut}/>:<Contact onOut={onOut}/>}</>}
 export default function Admin(){
  const [state,setState]=useState('loading');
  useEffect(()=>{fetch(API+'/api/projects?auth=1',{headers:{authorization:'Bearer '+tok()}}).then(r=>setState(r.ok?'in':'out')).catch(()=>setState('out'))},[]);
