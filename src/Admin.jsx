@@ -65,6 +65,22 @@ function Photo({onOut}){
   <label>Choose a new photo</label><input type="file" accept="image/*" onChange={pick}/>
   <div style={{marginTop:16}}><button className="btn solid" disabled={!nw||busy} onClick={save}>Save photo</button></div>
   {msg&&<div className={'msg'+(/Saved/.test(msg)?'':' err')}>{msg}</div>}</>}
+function CV({onOut}){
+ const [meta,setMeta]=useState(null),[nw,setNw]=useState(null),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
+ const load=()=>fetch(API+'/api/cv?meta').then(r=>r.json()).then(setMeta).catch(()=>setMeta({custom:false}));
+ useEffect(()=>{load()},[]);
+ const pick=e=>{const f=e.target.files[0];if(!f)return;setMsg('');if(f.type!=='application/pdf'&&!/\.pdf$/i.test(f.name)){setMsg('Please choose a PDF file.');return}
+  if(f.size>5*1024*1024){setMsg('File is too big (max 5 MB).');return}
+  const r=new FileReader();r.onload=()=>setNw({name:f.name,file:String(r.result).replace(/^data:[^;]*;/,'data:application/pdf;')});r.readAsDataURL(f)};
+ const save=async()=>{setBusy(true);setMsg('');try{await api('PUT','/api/cv',nw);setNw(null);setMsg('Saved. The Download CV button now gives the new file.');load()}catch(e){e.auth?onOut():setMsg(e.message)}setBusy(false)};
+ const reset=async()=>{setBusy(true);setMsg('');try{await api('DELETE','/api/cv');setMsg('Saved. Back to the original CV.');load()}catch(e){e.auth?onOut():setMsg(e.message)}setBusy(false)};
+ return <><h2>CV</h2><p className="msg">The Download CV button on your site gives this file.</p>
+  <div className="row"><a className="btn" href={API+'/api/cv'} target="_blank" rel="noreferrer">Download current CV</a></div>
+  <p className="msg">{meta?(meta.custom?'Uploaded: '+meta.name+' ('+Math.round(meta.size/1024)+' KB)':'Using the original CV file.'):'Loading...'}</p>
+  <label>Choose a new CV (PDF)</label><input type="file" accept="application/pdf,.pdf" onChange={pick}/>
+  {nw&&<p className="msg">Ready: {nw.name}</p>}
+  <div style={{marginTop:16}}><button className="btn solid" disabled={!nw||busy} onClick={save}>Save CV</button>{meta&&meta.custom&&<button className="btn" style={{marginLeft:8}} disabled={busy} onClick={reset}>Use original</button>}</div>
+  {msg&&<div className={'msg'+(/Saved/.test(msg)?'':' err')}>{msg}</div>}</>}
 function Skills({onOut}){
  const [list,setList]=useState([]),[name,setName]=useState(''),[ed,setEd]=useState(null),[sure,setSure]=useState(null),[msg,setMsg]=useState('');
  const load=()=>api('GET','/api/skills').then(setList).catch(e=>e.auth&&onOut());
@@ -121,9 +137,9 @@ function Section({kind,onOut}){
    <button className="toggle" onClick={sure===p.id?wrap(async()=>{await api('DELETE',cfg.path+'?id='+encodeURIComponent(p.id));setSure(null)}):()=>setSure(p.id)}>{sure===p.id?'Sure?':'Delete'}</button></div>)}</>}
 function Dash({onOut}){
  const [tab,setTab]=useState('projects');
- const T=[['projects','Projects'],['photo','Photo'],['skills','Skills'],['courses','Courses'],['experience','Experience'],['contact','Contact']];
+ const T=[['projects','Projects'],['photo','Photo'],['skills','Skills'],['courses','Courses'],['experience','Experience'],['contact','Contact'],['cv','CV']];
  return <><div className="tabs" role="tablist">{T.map(([k,l])=><button key={k} role="tab" aria-selected={tab===k} className={tab===k?'on':''} onClick={()=>setTab(k)}>{l}</button>)}</div>
-  {tab==='projects'?<Projects onOut={onOut}/>:tab==='photo'?<Photo onOut={onOut}/>:tab==='skills'?<Skills onOut={onOut}/>:tab==='courses'||tab==='experience'?<Section key={tab} kind={tab} onOut={onOut}/>:<Contact onOut={onOut}/>}</>}
+  {tab==='projects'?<Projects onOut={onOut}/>:tab==='photo'?<Photo onOut={onOut}/>:tab==='skills'?<Skills onOut={onOut}/>:tab==='courses'||tab==='experience'?<Section key={tab} kind={tab} onOut={onOut}/>:tab==='cv'?<CV onOut={onOut}/>:<Contact onOut={onOut}/>}</>}
 export default function Admin(){
  const [state,setState]=useState('loading');
  useEffect(()=>{fetch(API+'/api/projects?auth=1',{headers:{authorization:'Bearer '+tok()}}).then(r=>setState(r.ok?'in':'out')).catch(()=>setState('out'))},[]);
